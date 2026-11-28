@@ -145,6 +145,9 @@ object AppConfig {
     /** Web cabinet: works in a browser when Telegram is unreachable (e.g. subscription expired). */
     const val CABINET_WEB_URL = "https://fi.club-007.com/"
 
+    /** Host of the cabinet; payment providers redirect back to it after a top-up. */
+    const val CABINET_HOST = "fi.club-007.com"
+
     /** Remarks of the subscription the app manages for the logged-in account. */
     const val CABINET_SUB_REMARKS = "VPS 007"
 

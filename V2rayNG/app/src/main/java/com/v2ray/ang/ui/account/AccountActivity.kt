@@ -52,6 +52,7 @@ import com.v2ray.ang.dto.CabinetSyncResult
 import com.v2ray.ang.ui.base.BaseComponentActivity
 import com.v2ray.ang.ui.compose.AppTopBar
 import com.v2ray.ang.ui.compose.NavigationBarsSpacer
+import com.v2ray.ang.ui.purchase.PurchaseActivity
 import com.v2ray.ang.util.Utils
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -65,6 +66,16 @@ import java.time.format.DateTimeFormatter
 class AccountActivity : BaseComponentActivity() {
 
     private val viewModel: AccountViewModel by viewModels()
+
+    private val purchaseLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            // Bought: the subscription is loaded, go back to the main screen with the new servers.
+            setResult(RESULT_OK)
+            finish()
+        }
+    }
 
     @Composable
     override fun ScreenContent() {
@@ -87,7 +98,7 @@ class AccountActivity : BaseComponentActivity() {
             state = state,
             onAction = viewModel::onAction,
             onOpenBot = { Utils.openUri(this, AppConfig.CABINET_BOT_URL) },
-            onOpenCabinet = { Utils.openUri(this, AppConfig.CABINET_WEB_URL) },
+            onRenew = { purchaseLauncher.launch(PurchaseActivity.intent(this)) },
             onBackClick = { finish() },
         )
     }
@@ -102,7 +113,7 @@ fun AccountScreen(
     state: AccountUiState,
     onAction: (AccountAction) -> Unit,
     onOpenBot: () -> Unit,
-    onOpenCabinet: () -> Unit,
+    onRenew: () -> Unit,
     onBackClick: () -> Unit,
 ) {
     Scaffold(
@@ -142,11 +153,24 @@ fun AccountScreen(
                     }
                 }
             }
+            state.infoRes?.let { res ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = stringResource(res), modifier = Modifier.weight(1f))
+                        TextButton(onClick = { onAction(AccountAction.DismissError) }) {
+                            Text(stringResource(android.R.string.ok))
+                        }
+                    }
+                }
+            }
 
             if (state.loggedIn) {
-                LoggedInContent(state, onAction, onOpenBot, onOpenCabinet)
+                LoggedInContent(state, onAction, onRenew)
             } else {
-                LoginContent(state, onAction, onOpenBot, onOpenCabinet)
+                LoginContent(state, onAction, onOpenBot)
             }
             NavigationBarsSpacer()
         }
@@ -158,15 +182,16 @@ private fun LoginContent(
     state: AccountUiState,
     onAction: (AccountAction) -> Unit,
     onOpenBot: () -> Unit,
-    onOpenCabinet: () -> Unit,
 ) {
+    // Transient form mode: sign in or create an email account.
+    var registering by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
     // Not saveable on purpose: the password is not written to the saved-state bundle.
     var password by remember { mutableStateOf("") }
     val controlsEnabled = !state.busy && !state.waitingTelegram
 
     Text(
-        text = stringResource(R.string.account_login_title),
+        text = stringResource(if (registering) R.string.account_register_title else R.string.account_login_title),
         style = MaterialTheme.typography.headlineSmall,
     )
     Text(
@@ -238,20 +263,37 @@ private fun LoginContent(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedButton(
-        onClick = { onAction(AccountAction.LoginEmail(email, password)) },
-        enabled = controlsEnabled,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(stringResource(R.string.account_login_email))
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-    TextButton(onClick = onOpenBot, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.account_no_account))
-    }
-    TextButton(onClick = onOpenCabinet, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.account_no_account_cabinet))
+    if (registering) {
+        Text(
+            text = stringResource(R.string.account_register_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = { onAction(AccountAction.Register(email, password)) },
+            enabled = controlsEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.account_register))
+        }
+        TextButton(onClick = { registering = false }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.account_have_account))
+        }
+    } else {
+        OutlinedButton(
+            onClick = { onAction(AccountAction.LoginEmail(email, password)) },
+            enabled = controlsEnabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.account_login_email))
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        TextButton(onClick = { registering = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.account_no_account_register))
+        }
+        TextButton(onClick = onOpenBot, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.account_no_account))
+        }
     }
 }
 
@@ -259,8 +301,7 @@ private fun LoginContent(
 private fun LoggedInContent(
     state: AccountUiState,
     onAction: (AccountAction) -> Unit,
-    onOpenBot: () -> Unit,
-    onOpenCabinet: () -> Unit,
+    onRenew: () -> Unit,
 ) {
     Text(
         text = stringResource(R.string.account_logged_in),
@@ -297,19 +338,15 @@ private fun LoggedInContent(
         }
     }
     state.trial?.let { TrialContent(it, state.busy, onAction) }
-    Button(
+    Button(onClick = onRenew, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.account_renew))
+    }
+    OutlinedButton(
         onClick = { onAction(AccountAction.RefreshSubscription) },
         enabled = !state.busy,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(stringResource(R.string.account_refresh))
-    }
-    // The web cabinet comes first: with an expired subscription Telegram may be unreachable.
-    OutlinedButton(onClick = onOpenCabinet, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.account_renew_in_cabinet))
-    }
-    OutlinedButton(onClick = onOpenBot, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.account_renew_in_bot))
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     OutlinedButton(
@@ -318,11 +355,6 @@ private fun LoggedInContent(
     ) {
         Text(stringResource(R.string.devices_title))
     }
-    Text(
-        text = stringResource(R.string.account_cabinet_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     TextButton(
         onClick = { onAction(AccountAction.Logout) },
         enabled = !state.busy,

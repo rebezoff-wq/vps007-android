@@ -31,6 +31,7 @@ import com.v2ray.ang.handler.SubscriptionInfoParser
 import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.ui.AboutActivity
 import com.v2ray.ang.ui.account.AccountActivity
+import com.v2ray.ang.ui.purchase.PurchaseActivity
 import com.v2ray.ang.ui.support.SupportActivity
 import com.v2ray.ang.ui.devices.DevicesActivity
 import com.v2ray.ang.ui.backup.BackupActivity
@@ -219,7 +220,8 @@ class MainActivity : HelperBaseComponentActivity() {
                 return
             }
             MainDestination.Renew -> {
-                Utils.openUri(this, AppConfig.CABINET_WEB_URL)
+                // In-app purchase (asks to sign in first when needed); the result resyncs the list.
+                accountLauncher.launch(PurchaseActivity.intent(this))
                 return
             }
             MainDestination.Subscriptions -> Intent(this, SubSettingActivity::class.java)

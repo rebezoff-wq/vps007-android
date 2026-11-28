@@ -58,3 +58,15 @@ internal fun trialOffer(info: CabinetTrialInfo?, sync: CabinetSyncResult?): Tria
 /** 50.0 -> «50», 49.5 -> «49.50». */
 internal fun formatRubles(value: Double): String =
     if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.ROOT, "%.2f", value)
+
+/** Local checks before `register/standalone` (server: valid email, password 8–128 chars). */
+@androidx.annotation.StringRes
+internal fun registrationInputError(email: String, password: String): Int? {
+    val e = email.trim()
+    return when {
+        e.isEmpty() || password.isEmpty() -> com.v2ray.ang.R.string.account_error_fill_fields
+        !Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(e) -> com.v2ray.ang.R.string.account_error_email_format
+        password.length !in 8..128 -> com.v2ray.ang.R.string.account_error_password_length
+        else -> null
+    }
+}

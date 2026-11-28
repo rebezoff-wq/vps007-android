@@ -25,6 +25,8 @@ data class AccountUiState(
     /** Waiting for the user to confirm the login in the Telegram bot. */
     val waitingTelegram: Boolean = false,
     @StringRes val errorRes: Int? = null,
+    /** Neutral notice (e.g. «check your email» after registration). */
+    @StringRes val infoRes: Int? = null,
     val sync: CabinetSyncResult? = null,
     /** Email / Telegram of the signed-in account; null until loaded or if the request failed. */
     val identity: AccountIdentity? = null,
@@ -43,6 +45,7 @@ sealed interface AccountAction {
     data object LoginTelegram : AccountAction
     data object CancelTelegram : AccountAction
     data class LoginEmail(val email: String, val password: String) : AccountAction
+    data class Register(val email: String, val password: String) : AccountAction
     data object RefreshSubscription : AccountAction
     data object ActivateTrial : AccountAction
     data object Logout : AccountAction
@@ -66,11 +69,12 @@ class AccountViewModel : ViewModel() {
             AccountAction.LoginTelegram -> startTelegramLogin()
             AccountAction.CancelTelegram -> cancelTelegramLogin()
             is AccountAction.LoginEmail -> loginWithEmail(action.email, action.password)
+            is AccountAction.Register -> register(action.email, action.password)
             AccountAction.RefreshSubscription -> refreshSubscription(afterLogin = false)
             AccountAction.ActivateTrial -> activateTrial()
             AccountAction.Logout -> logout()
             AccountAction.UrlOpened -> _uiState.update { it.copy(openUrl = null) }
-            AccountAction.DismissError -> _uiState.update { it.copy(errorRes = null) }
+            AccountAction.DismissError -> _uiState.update { it.copy(errorRes = null, infoRes = null) }
         }
     }
 
@@ -136,6 +140,26 @@ class AccountViewModel : ViewModel() {
             _uiState.update { it.copy(busy = true, errorRes = null) }
             when (val r = CabinetManager.loginWithEmail(email, password)) {
                 is CabinetResult.Success -> refreshSubscription(afterLogin = true)
+                is CabinetResult.Failure -> showError(r.error)
+                CabinetResult.Pending -> showError(CabinetError.SERVER)
+            }
+        }
+    }
+
+    private fun register(email: String, password: String) {
+        val problem = registrationInputError(email, password)
+        if (problem != null) {
+            _uiState.update { it.copy(errorRes = problem, infoRes = null) }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(busy = true, errorRes = null, infoRes = null) }
+            when (val r = CabinetManager.registerWithEmail(email, password)) {
+                is CabinetResult.Success -> if (r.value.requiresVerification) {
+                    _uiState.update { it.copy(busy = false, infoRes = R.string.account_register_check_email) }
+                } else {
+                    loginWithEmail(email, password)
+                }
                 is CabinetResult.Failure -> showError(r.error)
                 CabinetResult.Pending -> showError(CabinetError.SERVER)
             }
@@ -247,6 +271,11 @@ class AccountViewModel : ViewModel() {
             CabinetError.TRIAL_USED -> R.string.account_trial_used
             CabinetError.TRIAL_UNAVAILABLE -> R.string.account_trial_unavailable
             CabinetError.INSUFFICIENT_BALANCE -> R.string.account_error_trial_balance
+            CabinetError.EMAIL_TAKEN -> R.string.account_error_email_taken
+            CabinetError.EMAIL_REJECTED -> R.string.account_error_email_rejected
+            CabinetError.REGISTRATION_CLOSED -> R.string.account_error_registration_closed
+            CabinetError.PURCHASE_FAILED -> R.string.purchase_error_purchase
+            CabinetError.PAYMENT_FAILED -> R.string.purchase_error_topup
         }
     }
 }

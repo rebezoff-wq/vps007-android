@@ -70,4 +70,14 @@ class AccountDetailsTest {
         assertEquals("50", formatRubles(50.0))
         assertEquals("49.50", formatRubles(49.5))
     }
+
+    @Test
+    fun registrationInputChecks() {
+        assertEquals(com.v2ray.ang.R.string.account_error_fill_fields, registrationInputError(" ", "12345678"))
+        assertEquals(com.v2ray.ang.R.string.account_error_fill_fields, registrationInputError("a@b.ru", ""))
+        assertEquals(com.v2ray.ang.R.string.account_error_email_format, registrationInputError("ab.ru", "12345678"))
+        assertEquals(com.v2ray.ang.R.string.account_error_password_length, registrationInputError("a@b.ru", "1234567"))
+        assertEquals(com.v2ray.ang.R.string.account_error_password_length, registrationInputError("a@b.ru", "x".repeat(129)))
+        assertNull(registrationInputError(" a@b.ru ", "12345678"))
+    }
 }

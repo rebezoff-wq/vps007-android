@@ -410,7 +410,7 @@ private fun SubscriptionCard(usage: SubscriptionUsageInfo?, onRenew: () -> Unit)
         }
         if (expired || (expire > 0 && daysLeft <= RENEW_HINT_DAYS)) {
             Spacer(Modifier.height(10.dp))
-            PrimaryPill(text = stringResource(R.string.account_renew_in_cabinet), onClick = onRenew)
+            PrimaryPill(text = stringResource(R.string.account_renew), onClick = onRenew)
         }
     }
 }

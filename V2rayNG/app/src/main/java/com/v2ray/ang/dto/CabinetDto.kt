@@ -98,6 +98,21 @@ enum class CabinetError {
 
     /** Trial: activation is paid and the balance is too low. */
     INSUFFICIENT_BALANCE,
+
+    /** Registration: this email already has an account. */
+    EMAIL_TAKEN,
+
+    /** Registration: the address is rejected (disposable or blocked domain). */
+    EMAIL_REJECTED,
+
+    /** Registration: new accounts by email are switched off on the server. */
+    REGISTRATION_CLOSED,
+
+    /** Purchase: the server refused (tariff inactive, restricted account, wrong period). */
+    PURCHASE_FAILED,
+
+    /** Top-up: the payment method is unavailable or the amount is out of its limits. */
+    PAYMENT_FAILED,
 }
 
 /** Result of loading the account subscription into the server list. */
@@ -160,4 +175,73 @@ data class CabinetDevices(
     @SerializedName("total") val total: Int = 0,
     /** 0 = no limit. */
     @SerializedName("device_limit") val deviceLimit: Int = 0,
+)
+
+// ---------------------------------------------------------------------------
+// Purchase and balance (`/api/cabinet/subscription/purchase-*`, `/api/cabinet/balance`)
+// ---------------------------------------------------------------------------
+
+/** `GET /subscription/purchase-options` in tariffs mode. */
+data class CabinetPurchaseOptions(
+    @SerializedName("sales_mode") val salesMode: String? = null,
+    @SerializedName("tariffs") val tariffs: List<CabinetTariff> = emptyList(),
+    @SerializedName("current_tariff_id") val currentTariffId: Long? = null,
+    @SerializedName("balance_kopeks") val balanceKopeks: Long = 0,
+)
+
+data class CabinetTariff(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String = "",
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("device_limit") val deviceLimit: Int = 0,
+    @SerializedName("is_unlimited_traffic") val isUnlimitedTraffic: Boolean = false,
+    @SerializedName("traffic_limit_label") val trafficLimitLabel: String? = null,
+    @SerializedName("servers_count") val serversCount: Int = 0,
+    @SerializedName("periods") val periods: List<CabinetTariffPeriod> = emptyList(),
+    @SerializedName("is_current") val isCurrent: Boolean = false,
+    @SerializedName("is_available") val isAvailable: Boolean = true,
+    @SerializedName("is_daily") val isDaily: Boolean = false,
+)
+
+data class CabinetTariffPeriod(
+    @SerializedName("days") val days: Int = 0,
+    @SerializedName("label") val label: String? = null,
+    @SerializedName("price_kopeks") val priceKopeks: Long = 0,
+    @SerializedName("price_per_month_kopeks") val pricePerMonthKopeks: Long = 0,
+    @SerializedName("is_highlighted") val isHighlighted: Boolean = false,
+)
+
+/** `GET /balance`. */
+data class CabinetBalance(
+    @SerializedName("balance_kopeks") val balanceKopeks: Long = 0,
+)
+
+/** `GET /balance/payment-methods` item, e.g. `platega` with options «2» (СБП) and «11» (card). */
+data class CabinetPaymentMethod(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("name") val name: String = "",
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("min_amount_kopeks") val minAmountKopeks: Long = 0,
+    @SerializedName("max_amount_kopeks") val maxAmountKopeks: Long = 0,
+    @SerializedName("is_available") val isAvailable: Boolean = true,
+    @SerializedName("options") val options: List<CabinetPaymentOption>? = null,
+)
+
+data class CabinetPaymentOption(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("name") val name: String = "",
+    @SerializedName("description") val description: String? = null,
+)
+
+/** `POST /balance/topup`. */
+data class CabinetTopUp(
+    @SerializedName("payment_id") val paymentId: String = "",
+    @SerializedName("payment_url") val paymentUrl: String = "",
+    @SerializedName("amount_kopeks") val amountKopeks: Long = 0,
+)
+
+/** `POST /auth/email/register/standalone`. */
+data class CabinetRegistration(
+    @SerializedName("email") val email: String = "",
+    @SerializedName("requires_verification") val requiresVerification: Boolean = true,
 )

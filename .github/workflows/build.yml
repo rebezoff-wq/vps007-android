@@ -105,6 +105,16 @@ jobs:
           echo "::notice::No signing secrets - building debug APK only"
         fi
 
+    - name: Unit tests (VPS 007 account, purchase, subscriptions)
+      run: |
+        cd V2rayNG
+        echo "sdk.dir=${ANDROID_HOME}" > local.properties
+        chmod 755 gradlew
+        ./gradlew testPlaystoreDebugUnitTest \
+          --tests 'com.v2ray.ang.ui.purchase.*' \
+          --tests 'com.v2ray.ang.ui.account.*' \
+          --tests 'com.v2ray.ang.handler.*'
+
     - name: Build debug APK
       if: steps.signing.outputs.enabled != 'true'
       run: |

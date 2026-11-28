@@ -6,11 +6,16 @@ import android.util.Base64
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.dto.CabinetBalance
 import com.v2ray.ang.dto.CabinetDeepLinkToken
 import com.v2ray.ang.dto.CabinetError
 import com.v2ray.ang.dto.CabinetResult
 import com.v2ray.ang.dto.CabinetSubscriptionStatus
 import com.v2ray.ang.dto.CabinetDevices
+import com.v2ray.ang.dto.CabinetPaymentMethod
+import com.v2ray.ang.dto.CabinetPurchaseOptions
+import com.v2ray.ang.dto.CabinetRegistration
+import com.v2ray.ang.dto.CabinetTopUp
 import com.v2ray.ang.dto.CabinetSyncResult
 import com.v2ray.ang.dto.CabinetTicket
 import com.v2ray.ang.dto.CabinetTicketDetail
@@ -125,6 +130,102 @@ object CabinetManager {
             null -> CabinetResult.Failure(CabinetError.NETWORK)
             else -> if (r.code == 200) saveTokensFrom(r.body) else CabinetResult.Failure(mapError(r.code, r.body))
         }
+    }
+
+    /**
+     * Creates an email account. When the server needs email confirmation the user opens the link
+     * from the letter and then signs in; otherwise the caller can sign in right away.
+     */
+    suspend fun registerWithEmail(email: String, password: String): CabinetResult<CabinetRegistration> =
+        withContext(Dispatchers.IO) {
+            val language = if (java.util.Locale.getDefault().language == "ru") "ru" else "en"
+            val body = JsonUtil.toJson(mapOf("email" to email.trim(), "password" to password, "language" to language))
+            val r = post("/auth/email/register/standalone", body, null)
+                ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+            if (r.code == 200) {
+                val reg = r.body?.let { JsonUtil.fromJsonSafe(it, CabinetRegistration::class.java) }
+                    ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+                CabinetResult.Success(reg)
+            } else {
+                CabinetResult.Failure(registrationError(r.code, r.body) ?: mapError(r.code, r.body))
+            }
+        }
+
+    // ---------------------------------------------------------------------
+    // Purchase and balance (tariffs mode)
+    // ---------------------------------------------------------------------
+
+    suspend fun getPurchaseOptions(): CabinetResult<CabinetPurchaseOptions> = withContext(Dispatchers.IO) {
+        val r = authorized("/subscription/purchase-options", null)
+            ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        if (r.code != 200) return@withContext CabinetResult.Failure(mapSessionError(r.code, r.body))
+        val options = r.body?.let { JsonUtil.fromJsonSafe(it, CabinetPurchaseOptions::class.java) }
+            ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+        CabinetResult.Success(options)
+    }
+
+    suspend fun getBalanceKopeks(): CabinetResult<Long> = withContext(Dispatchers.IO) {
+        val r = authorized("/balance", null) ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        if (r.code != 200) return@withContext CabinetResult.Failure(mapSessionError(r.code, r.body))
+        val balance = r.body?.let { JsonUtil.fromJsonSafe(it, CabinetBalance::class.java) }
+            ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+        CabinetResult.Success(balance.balanceKopeks)
+    }
+
+    suspend fun getPaymentMethods(): CabinetResult<List<CabinetPaymentMethod>> = withContext(Dispatchers.IO) {
+        val r = authorized("/balance/payment-methods", null)
+            ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        if (r.code != 200) return@withContext CabinetResult.Failure(mapSessionError(r.code, r.body))
+        val list = r.body?.let { JsonUtil.fromJsonSafe(it, Array<CabinetPaymentMethod>::class.java) }
+            ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+        CabinetResult.Success(list.toList())
+    }
+
+    /** Creates a balance top-up; the UI opens [CabinetTopUp.paymentUrl] (payment provider page). */
+    suspend fun createTopUp(amountKopeks: Long, method: String, option: String?): CabinetResult<CabinetTopUp> =
+        withContext(Dispatchers.IO) {
+            val payload = buildMap<String, Any> {
+                put("amount_kopeks", amountKopeks)
+                put("payment_method", method)
+                if (!option.isNullOrBlank()) put("payment_option", option)
+            }
+            val r = authorized("/balance/topup", JsonUtil.toJson(payload))
+                ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+            if (r.code != 200) {
+                return@withContext CabinetResult.Failure(
+                    if (r.code == 400 || r.code == 500) CabinetError.PAYMENT_FAILED else mapSessionError(r.code, r.body)
+                )
+            }
+            val topUp = r.body?.let { JsonUtil.fromJsonSafe(it, CabinetTopUp::class.java) }
+            if (topUp == null || topUp.paymentUrl.isBlank()) {
+                return@withContext CabinetResult.Failure(CabinetError.PAYMENT_FAILED)
+            }
+            CabinetResult.Success(topUp)
+        }
+
+    /**
+     * Buys (or extends) the tariff from the balance. 402 means the balance is too low; the caller
+     * tops it up first.
+     */
+    suspend fun purchaseTariff(tariffId: Long, periodDays: Int): CabinetResult<Unit> = withContext(Dispatchers.IO) {
+        val body = JsonUtil.toJson(mapOf("tariff_id" to tariffId, "period_days" to periodDays))
+        val r = authorized("/subscription/purchase-tariff", body)
+            ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        when {
+            r.code in 200..299 -> CabinetResult.Success(Unit)
+            r.code == 402 -> CabinetResult.Failure(CabinetError.INSUFFICIENT_BALANCE)
+            r.code == 400 || r.code == 403 || r.code == 404 -> CabinetResult.Failure(CabinetError.PURCHASE_FAILED)
+            else -> CabinetResult.Failure(mapSessionError(r.code, r.body))
+        }
+    }
+
+    /** End date of the account subscription on the server (ISO-8601), or null without one. */
+    suspend fun getSubscriptionEndDate(): CabinetResult<String?> = withContext(Dispatchers.IO) {
+        val r = authorized("/subscription", null) ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        if (r.code != 200) return@withContext CabinetResult.Failure(mapSessionError(r.code, r.body))
+        val status = r.body?.let { JsonUtil.fromJsonSafe(it, CabinetSubscriptionStatus::class.java) }
+            ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+        CabinetResult.Success(status.subscription?.endDate)
     }
 
     // ---------------------------------------------------------------------
@@ -412,6 +513,10 @@ object CabinetManager {
         }
     }
 
+    /** For calls made with a session: 401 means the saved login is gone, not a wrong password. */
+    private fun mapSessionError(code: Int, body: String?): CabinetError =
+        if (code == 401) CabinetError.NOT_LOGGED_IN else mapError(code, body)
+
     private fun mapError(code: Int, body: String?): CabinetError = when (code) {
         401 -> CabinetError.INVALID_CREDENTIALS
         403 -> if (body?.contains("verify", ignoreCase = true) == true) {
@@ -485,4 +590,20 @@ internal fun trialActivationError(code: Int, body: String?): CabinetError? = whe
     body?.contains("already used", ignoreCase = true) == true -> CabinetError.TRIAL_USED
     body?.contains("balance", ignoreCase = true) == true -> CabinetError.INSUFFICIENT_BALANCE
     else -> CabinetError.TRIAL_UNAVAILABLE
+}
+
+/**
+ * Registration errors of `POST /auth/email/register/standalone` (English server details, bot
+ * `app/cabinet/routes/auth.py`), or null for generic codes. Top-level for JVM tests.
+ */
+internal fun registrationError(code: Int, body: String?): CabinetError? {
+    val text = body.orEmpty()
+    return when {
+        code == 400 && text.contains("already registered", ignoreCase = true) -> CabinetError.EMAIL_TAKEN
+        code == 400 && (text.contains("disposable", ignoreCase = true) || text.contains("cannot be used", ignoreCase = true)) ->
+            CabinetError.EMAIL_REJECTED
+        code == 403 -> CabinetError.REGISTRATION_CLOSED
+        code == 422 -> CabinetError.EMAIL_REJECTED
+        else -> null
+    }
 }

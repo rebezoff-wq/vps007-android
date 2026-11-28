@@ -226,6 +226,13 @@
             android:name=".ui.devices.DevicesActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.purchase.PurchaseActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.purchase.PaymentWebActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false" />
+        <activity
             android:name=".ui.TranslatorsActivity"
             android:exported="false" />
 
