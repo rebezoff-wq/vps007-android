@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -62,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -439,13 +441,53 @@ private fun Chip(text: String, color: Color) {
 /**
  * Operator message from the subscription `Announce` header: the same text Happ, INCY and other
  * clients show, so one setting in the panel reaches every app. Tappable only with `Announce-Url`.
+ *
+ * Gold text on a dark gold-tinted card with a light streak sweeping across every few seconds, so
+ * the promo stands apart from the subscription card above it. With animations turned off in the
+ * system settings the infinite transition stays still and only the static card remains.
  */
 @Composable
 private fun AnnouncementBanner(text: String, url: String?, onOpen: (String) -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val shine = rememberInfiniteTransition(label = "announceShine")
+    // 0..1 is the sweep; the rest of the cycle is a pause before the next pass.
+    val progress by shine.animateFloat(
+        initialValue = 0f,
+        targetValue = 2.5f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = ANNOUNCE_SHINE_CYCLE_MS, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "announceShineProgress",
+    )
     val base = Modifier
-        .padding(horizontal = 16.dp, vertical = 4.dp)
+        .padding(horizontal = 16.dp, vertical = 6.dp)
         .fillMaxWidth()
-        .homeCard(borderColor = Vps007Colors.Gold.copy(alpha = 0.6f))
+        .clip(shape)
+        .background(
+            Brush.linearGradient(
+                listOf(Color(0xFF2A2210), Vps007Colors.Surface, Color(0xFF2A2210)),
+            ),
+        )
+        .border(
+            1.dp,
+            Brush.linearGradient(listOf(GoldLight, Vps007Colors.Gold.copy(alpha = 0.4f), GoldLight)),
+            shape,
+        )
+        .drawWithContent {
+            drawContent()
+            if (progress in 0f..1.2f) {
+                val band = size.width * 0.35f
+                val x = -band + (size.width + band * 2) * (progress / 1.2f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.28f), Color.Transparent),
+                        start = Offset(x - band / 2, 0f),
+                        end = Offset(x + band / 2, size.height),
+                    ),
+                )
+            }
+        }
     val clickable = if (url != null) {
         val label = stringResource(R.string.home_announce_open)
         base.clickable(role = Role.Button, onClickLabel = label) { onOpen(url) }
@@ -453,22 +495,33 @@ private fun AnnouncementBanner(text: String, url: String?, onOpen: (String) -> U
         base
     }
     Row(
-        modifier = clickable.padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = clickable.padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Text("✦", color = GoldLight, fontSize = 16.sp)
+        Spacer(Modifier.width(10.dp))
         Text(
             text = text,
             modifier = Modifier.weight(1f),
-            color = Vps007Colors.Text,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            style = TextStyle(
+                brush = Brush.linearGradient(listOf(GoldLight, Vps007Colors.Gold, GoldDeep)),
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
         )
         if (url != null) {
             Spacer(Modifier.width(8.dp))
-            Text("›", color = Vps007Colors.Gold, fontSize = 18.sp)
+            Text("›", color = GoldLight, fontSize = 20.sp)
         }
     }
 }
+
+private val GoldLight = Color(0xFFF6E3A8)
+private val GoldDeep = Color(0xFFC9A04E)
+
+/** The sweep takes about 2 s of the 4 s cycle, then the banner rests until the next pass. */
+private const val ANNOUNCE_SHINE_CYCLE_MS = 4000
 
 @Composable
 private fun DeviceLimitBanner(total: Int, limit: Int, onClick: () -> Unit) {
