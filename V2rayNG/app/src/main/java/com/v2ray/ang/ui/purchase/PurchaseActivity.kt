@@ -231,6 +231,7 @@ private fun PromoBanner(promo: PromoState, claiming: Boolean, busy: Boolean, onA
             is PromoState.Available -> {
                 Text(stringResource(R.string.promo_offer_title, promo.percent), color = Vps007Colors.Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(stringResource(R.string.promo_offer_text), color = Vps007Colors.Text2, fontSize = 13.sp)
+                Text(stringResource(R.string.promo_min_period), color = Vps007Colors.Text2, fontSize = 12.sp)
                 Button(
                     onClick = { onAction(PurchaseAction.ClaimPromo(promo.offerId)) },
                     enabled = !claiming && !busy,
@@ -242,6 +243,7 @@ private fun PromoBanner(promo: PromoState, claiming: Boolean, busy: Boolean, onA
             is PromoState.Active -> {
                 Text(stringResource(R.string.promo_active_title, promo.percent), color = Vps007Colors.Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Text(stringResource(R.string.promo_prices_include), color = Vps007Colors.Text2, fontSize = 13.sp)
+                Text(stringResource(R.string.promo_min_period), color = Vps007Colors.Text2, fontSize = 12.sp)
             }
         }
     }

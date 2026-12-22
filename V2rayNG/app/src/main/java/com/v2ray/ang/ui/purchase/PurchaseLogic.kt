@@ -129,10 +129,14 @@ fun formatRublesKopeks(kopeks: Long): String {
     return if (kop == 0L) "$grouped ₽" else "$grouped,${kop.toString().padStart(2, '0')} ₽"
 }
 
-/** Applies an activated personal discount to every period (the server does the same at purchase). */
+/**
+ * Applies an activated personal discount to periods of [PROMO_MIN_PERIOD_DAYS] or longer, as the
+ * server does at purchase; shorter periods keep the full price.
+ */
 fun withPromoDiscount(items: List<PurchaseItem>, promo: PromoState?): List<PurchaseItem> {
     if (promo !is PromoState.Active) return items
     return items.map {
+        if (it.days < PROMO_MIN_PERIOD_DAYS) return@map it
         it.copy(
             priceKopeks = discountedKopeks(it.originalPriceKopeks, promo.percent),
             pricePerMonthKopeks = discountedKopeks(it.pricePerMonthKopeks, promo.percent),

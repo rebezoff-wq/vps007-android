@@ -90,13 +90,14 @@ class PromoLogicTest {
     }
 
     @Test
-    fun activeDiscountReducesEveryPeriodAndKeepsTheOldPrice() {
+    fun activeDiscountReducesMonthAndLongerAndKeepsTheOldPrice() {
         val items = listOf(
             PurchaseItem(1, "Стандартный", 7, "7 дней", 10000, 0, false),
             PurchaseItem(1, "Стандартный", 30, "1 месяц", 25000, 25000, true),
         )
         val discounted = withPromoDiscount(items, PromoState.Active(20, Long.MAX_VALUE))
-        assertEquals(listOf(8000L, 20000L), discounted.map { it.priceKopeks })
+        // A week is below PROMO_MIN_PERIOD_DAYS: full price, like the bot charges.
+        assertEquals(listOf(10000L, 20000L), discounted.map { it.priceKopeks })
         assertEquals(listOf(10000L, 25000L), discounted.map { it.originalPriceKopeks })
         assertEquals(20000L, discounted[1].pricePerMonthKopeks)
         // An offer that is not activated yet does not change prices.

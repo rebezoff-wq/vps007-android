@@ -25,6 +25,12 @@ sealed interface PromoState {
 private const val PERCENT_DISCOUNT = "percent_discount"
 
 /**
+ * Shortest period the personal discount applies to. Must match the VPS 007 patch of the bot
+ * (promo_min_30_days.py): shorter periods are charged in full and keep the discount for later.
+ */
+const val PROMO_MIN_PERIOD_DAYS = 30
+
+/**
  * An activated discount wins; otherwise the most generous unclaimed percent offer that has not
  * expired. Test-access and other non-discount offers are left to the bot and the cabinet.
  */

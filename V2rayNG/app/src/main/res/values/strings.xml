@@ -666,6 +666,7 @@
     <string name="promo_active_text">Renew your subscription now: the discount is applied automatically.</string>
     <string name="promo_active_button">Renew with the discount</string>
     <string name="promo_prices_include">The prices below already include your discount.</string>
+    <string name="promo_min_period">Applies to subscriptions of 1 month or longer.</string>
     <string name="promo_claiming">Activating…</string>
     <string name="promo_claimed">Discount activated</string>
     <string name="promo_error_unavailable">This offer has already been used or has expired.</string>

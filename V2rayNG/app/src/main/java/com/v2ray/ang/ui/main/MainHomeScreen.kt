@@ -588,6 +588,12 @@ private fun PromoCard(
             is PromoState.Active -> stringResource(R.string.promo_active_text)
         }
         Text(body, color = Vps007Colors.Text2, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(
+            stringResource(R.string.promo_min_period),
+            color = Vps007Colors.Text2,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+        )
         leftText?.let {
             Spacer(Modifier.height(2.dp))
             Text(it, color = GoldLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

@@ -671,6 +671,7 @@
     <string name="promo_active_text">Продлите подписку сейчас — скидка применится автоматически.</string>
     <string name="promo_active_button">Продлить со скидкой</string>
     <string name="promo_prices_include">Цены ниже уже со скидкой.</string>
+    <string name="promo_min_period">Действует на подписку от 1 месяца.</string>
     <string name="promo_claiming">Активируем…</string>
     <string name="promo_claimed">Скидка активирована</string>
     <string name="promo_error_unavailable">Это предложение уже использовано или закончилось.</string>
