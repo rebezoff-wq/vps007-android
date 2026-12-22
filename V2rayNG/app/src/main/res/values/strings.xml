@@ -658,6 +658,7 @@
     <string name="home_action_renew">Renew</string>
     <string name="home_action_apps">Apps</string>
     <string name="home_action_support">Support</string>
+    <string name="home_announce_open">Open announcement link</string>
     <string name="home_all_servers">All servers</string>
     <string name="support_title">Support</string>
     <string name="support_new_title">New request</string>

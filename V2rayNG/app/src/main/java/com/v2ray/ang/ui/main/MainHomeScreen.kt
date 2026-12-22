@@ -161,6 +161,14 @@ fun MainHomeScreen(
                         usage = homeGroup?.usageInfo,
                         onRenew = { onNavigate(MainDestination.Renew) },
                     )
+                    val usage = homeGroup?.usageInfo
+                    usage?.announce?.let { text ->
+                        AnnouncementBanner(
+                            text = text,
+                            url = usage.announceUrl,
+                            onOpen = { url -> onAction(MainAction.OpenSubscriptionLink(url)) },
+                        )
+                    }
                     if (uiState.deviceLimit > 0 && uiState.deviceTotal > uiState.deviceLimit) {
                         DeviceLimitBanner(
                             total = uiState.deviceTotal,
@@ -426,6 +434,40 @@ private fun Chip(text: String, color: Color) {
             .background(color.copy(alpha = 0.14f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+/**
+ * Operator message from the subscription `Announce` header: the same text Happ, INCY and other
+ * clients show, so one setting in the panel reaches every app. Tappable only with `Announce-Url`.
+ */
+@Composable
+private fun AnnouncementBanner(text: String, url: String?, onOpen: (String) -> Unit) {
+    val base = Modifier
+        .padding(horizontal = 16.dp, vertical = 4.dp)
+        .fillMaxWidth()
+        .homeCard(borderColor = Vps007Colors.Gold.copy(alpha = 0.6f))
+    val clickable = if (url != null) {
+        val label = stringResource(R.string.home_announce_open)
+        base.clickable(role = Role.Button, onClickLabel = label) { onOpen(url) }
+    } else {
+        base
+    }
+    Row(
+        modifier = clickable.padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            color = Vps007Colors.Text,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        if (url != null) {
+            Spacer(Modifier.width(8.dp))
+            Text("›", color = Vps007Colors.Gold, fontSize = 18.sp)
+        }
+    }
 }
 
 @Composable

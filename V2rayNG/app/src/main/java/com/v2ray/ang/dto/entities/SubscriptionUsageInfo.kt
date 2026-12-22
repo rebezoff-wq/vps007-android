@@ -22,6 +22,10 @@ data class SubscriptionUsageInfo(
     val supportUrl: String? = null,
     /** Validated `Profile-Web-Page-Url` header. */
     val webPageUrl: String? = null,
+    /** Decoded `Announce` header: a short operator message (Happ / INCY convention). */
+    val announce: String? = null,
+    /** Validated `Announce-Url` header: where a tap on the announcement leads. */
+    val announceUrl: String? = null,
 ) {
     /** Bytes consumed so far (upload + download). */
     val used: Long get() = upload + download

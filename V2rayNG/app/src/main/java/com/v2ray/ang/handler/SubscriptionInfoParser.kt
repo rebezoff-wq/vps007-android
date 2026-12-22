@@ -15,12 +15,15 @@ import java.util.Locale
  * - `Profile-Title: <text>` or `base64:<base64 text>`
  * - `Support-Url: <link>` (usually a Telegram link)
  * - `Profile-Web-Page-Url: <link>` (the panel's subscription information page)
+ * - `Announce: <text>` or `base64:<base64 text>` (operator message; Happ shows up to 200 characters)
+ * - `Announce-Url: <link>` (where a tap on the message leads)
  *
  * Pure functions only, so the logic is covered by plain JVM tests.
  */
 object SubscriptionInfoParser {
     private const val BASE64_PREFIX = "base64:"
     private const val MAX_TITLE_LENGTH = 100
+    private const val MAX_ANNOUNCE_LENGTH = 200
     private const val MAX_URL_LENGTH = 2048
 
     /** Values at or above this are epoch milliseconds, not seconds (year 5138 in seconds). */
@@ -39,14 +42,18 @@ object SubscriptionInfoParser {
         profileTitle: String?,
         supportUrl: String?,
         webPageUrl: String?,
+        announce: String? = null,
+        announceUrl: String? = null,
         decodeBase64: (String) -> String = Utils::decode,
     ): SubscriptionUsageInfo? {
         val fields = parseUserInfoFields(userInfo)
-        val title = decodeTitle(profileTitle, decodeBase64)
+        val title = decodeText(profileTitle, MAX_TITLE_LENGTH, decodeBase64)
         val support = sanitizeLink(supportUrl)
         val webPage = sanitizeLink(webPageUrl)
+        val announceText = decodeText(announce, MAX_ANNOUNCE_LENGTH, decodeBase64)
+        val announceLink = announceText?.let { sanitizeLink(announceUrl) }
 
-        if (fields == null && title == null && support == null && webPage == null) return null
+        if (fields == null && title == null && support == null && webPage == null && announceText == null) return null
 
         return SubscriptionUsageInfo(
             upload = fields?.get("upload") ?: 0,
@@ -56,6 +63,8 @@ object SubscriptionInfoParser {
             title = title,
             supportUrl = support,
             webPageUrl = webPage,
+            announce = announceText,
+            announceUrl = announceLink,
         )
     }
 
@@ -104,7 +113,8 @@ object SubscriptionInfoParser {
     private fun normalizeExpire(value: Long): Long =
         if (value >= MILLIS_THRESHOLD) value / 1000 else value
 
-    private fun decodeTitle(raw: String?, decodeBase64: (String) -> String): String? {
+    /** Plain, `base64:` or percent-encoded header text, trimmed and cut to [maxLength]. */
+    private fun decodeText(raw: String?, maxLength: Int, decodeBase64: (String) -> String): String? {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty()) return null
         val decoded = when {
@@ -116,6 +126,6 @@ object SubscriptionInfoParser {
 
             else -> value
         }
-        return decoded.trim().take(MAX_TITLE_LENGTH).ifEmpty { null }
+        return decoded.trim().take(maxLength).ifEmpty { null }
     }
 }

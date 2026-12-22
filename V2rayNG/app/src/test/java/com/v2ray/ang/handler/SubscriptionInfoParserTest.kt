@@ -16,7 +16,28 @@ class SubscriptionInfoParserTest {
         title: String? = null,
         support: String? = null,
         web: String? = null,
-    ) = SubscriptionInfoParser.parse(userInfo, title, support, web, decode)
+        announce: String? = null,
+        announceUrl: String? = null,
+    ) = SubscriptionInfoParser.parse(userInfo, title, support, web, announce, announceUrl, decodeBase64 = decode)
+
+    @Test
+    fun announceAloneIsEnoughAndBase64IsDecoded() {
+        val b64 = Base64.getEncoder().encodeToString("Обычный VPN уже в подписке".toByteArray())
+        val info = parse(announce = "base64:$b64")!!
+        assertEquals("Обычный VPN уже в подписке", info.announce)
+        assertNull(info.announceUrl)
+        assertEquals("Plain text", parse(announce = "  Plain text ")!!.announce)
+    }
+
+    @Test
+    fun announceIsCutTo200CharactersAndLinkIsValidated() {
+        val long = "x".repeat(300)
+        assertEquals(200, parse(announce = long)!!.announce!!.length)
+        assertEquals("https://club-007.com", parse(announce = "Hi", announceUrl = "https://club-007.com")!!.announceUrl)
+        assertNull(parse(announce = "Hi", announceUrl = "javascript:alert(1)")!!.announceUrl)
+        // A link without a message is not shown on its own.
+        assertNull(parse(announceUrl = "https://club-007.com"))
+    }
 
     @Test
     fun noHeadersGivesNull() {

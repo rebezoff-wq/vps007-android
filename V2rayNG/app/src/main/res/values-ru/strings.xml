@@ -663,6 +663,7 @@
     <string name="home_action_renew">Продлить</string>
     <string name="home_action_apps">Приложения</string>
     <string name="home_action_support">Поддержка</string>
+    <string name="home_announce_open">Открыть ссылку объявления</string>
     <string name="home_all_servers">Все серверы</string>
     <string name="support_title">Поддержка</string>
     <string name="support_new_title">Новое обращение</string>
