@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -158,6 +159,7 @@ private fun BalanceLine(balanceKopeks: Long) {
 
 @Composable
 private fun PeriodList(state: PurchaseUiState, onAction: (PurchaseAction) -> Unit) {
+    state.promo?.let { PromoBanner(it, claiming = state.promoClaiming, busy = state.busy, onAction = onAction) }
     Text(stringResource(R.string.purchase_choose_period), color = Vps007Colors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     BalanceLine(state.balanceKopeks)
     val showTariffName = state.items.map { it.tariffId }.distinct().size > 1
@@ -191,7 +193,57 @@ private fun PeriodRow(item: PurchaseItem, showTariffName: Boolean, enabled: Bool
             )
             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), color = Vps007Colors.Muted, fontSize = 12.sp)
         }
-        Text(formatRublesKopeks(item.priceKopeks), color = Vps007Colors.Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Column(horizontalAlignment = Alignment.End) {
+            OldPrice(item)
+            Text(formatRublesKopeks(item.priceKopeks), color = Vps007Colors.Gold, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+    }
+}
+
+/** Crossed-out price before the personal discount; nothing without one. */
+@Composable
+private fun OldPrice(item: PurchaseItem) {
+    if (item.originalPriceKopeks > item.priceKopeks) {
+        Text(
+            text = formatRublesKopeks(item.originalPriceKopeks),
+            color = Vps007Colors.Muted,
+            fontSize = 12.sp,
+            textDecoration = TextDecoration.LineThrough,
+        )
+    }
+}
+
+/**
+ * The bot's personal discount: offered → «Получить скидку» (prices reload with it), activated →
+ * a note that the prices below already include it.
+ */
+@Composable
+private fun PromoBanner(promo: PromoState, claiming: Boolean, busy: Boolean, onAction: (PurchaseAction) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Vps007Colors.Gold.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            .border(1.dp, Vps007Colors.Gold.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when (promo) {
+            is PromoState.Available -> {
+                Text(stringResource(R.string.promo_offer_title, promo.percent), color = Vps007Colors.Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(stringResource(R.string.promo_offer_text), color = Vps007Colors.Text2, fontSize = 13.sp)
+                Button(
+                    onClick = { onAction(PurchaseAction.ClaimPromo(promo.offerId)) },
+                    enabled = !claiming && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(if (claiming) R.string.promo_claiming else R.string.promo_offer_button))
+                }
+            }
+            is PromoState.Active -> {
+                Text(stringResource(R.string.promo_active_title, promo.percent), color = Vps007Colors.Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(stringResource(R.string.promo_prices_include), color = Vps007Colors.Text2, fontSize = 13.sp)
+            }
+        }
     }
 }
 
@@ -205,6 +257,7 @@ private fun SelectedSummary(item: PurchaseItem) {
             .padding(16.dp),
     ) {
         Text(item.label, color = Vps007Colors.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OldPrice(item)
         Text(formatRublesKopeks(item.priceKopeks), color = Vps007Colors.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     }
 }

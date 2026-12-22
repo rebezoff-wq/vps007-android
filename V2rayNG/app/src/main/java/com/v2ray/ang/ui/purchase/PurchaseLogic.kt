@@ -17,6 +17,8 @@ data class PurchaseItem(
     val priceKopeks: Long,
     val pricePerMonthKopeks: Long,
     val highlighted: Boolean,
+    /** Price before the personal discount; equals [priceKopeks] without one. */
+    val originalPriceKopeks: Long = priceKopeks,
 ) {
     val key: String get() = "$tariffId:$days"
 }
@@ -125,4 +127,15 @@ fun formatRublesKopeks(kopeks: Long): String {
     val kop = kopeks % 100
     val grouped = rub.toString().reversed().chunked(3).joinToString(" ").reversed()
     return if (kop == 0L) "$grouped ₽" else "$grouped,${kop.toString().padStart(2, '0')} ₽"
+}
+
+/** Applies an activated personal discount to every period (the server does the same at purchase). */
+fun withPromoDiscount(items: List<PurchaseItem>, promo: PromoState?): List<PurchaseItem> {
+    if (promo !is PromoState.Active) return items
+    return items.map {
+        it.copy(
+            priceKopeks = discountedKopeks(it.originalPriceKopeks, promo.percent),
+            pricePerMonthKopeks = discountedKopeks(it.pricePerMonthKopeks, promo.percent),
+        )
+    }
 }

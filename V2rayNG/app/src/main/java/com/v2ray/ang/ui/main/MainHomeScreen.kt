@@ -76,6 +76,8 @@ import com.v2ray.ang.extension.toSpeedString
 import com.v2ray.ang.extension.toTrafficString
 import com.v2ray.ang.handler.CabinetManager
 import com.v2ray.ang.ui.compose.Vps007Colors
+import com.v2ray.ang.ui.purchase.timeLeft
+import com.v2ray.ang.ui.purchase.PromoState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -163,6 +165,14 @@ fun MainHomeScreen(
                         usage = homeGroup?.usageInfo,
                         onRenew = { onNavigate(MainDestination.Renew) },
                     )
+                    uiState.promo?.let { promo ->
+                        PromoCard(
+                            promo = promo,
+                            claiming = uiState.promoClaiming,
+                            onClaim = { offerId -> onAction(MainAction.ClaimPromo(offerId)) },
+                            onRenew = { onNavigate(MainDestination.Renew) },
+                        )
+                    }
                     val usage = homeGroup?.usageInfo
                     usage?.announce?.let { text ->
                         AnnouncementBanner(
@@ -522,6 +532,94 @@ private val GoldDeep = Color(0xFFC9A04E)
 
 /** The sweep takes about 2 s of the 4 s cycle, then the banner rests until the next pass. */
 private const val ANNOUNCE_SHINE_CYCLE_MS = 4000
+
+/**
+ * Personal renewal discount from the bot. Offered: «Получить скидку» activates it here. Activated:
+ * «Продлить со скидкой» opens the renewal screen, where prices already include it. The time left
+ * ticks once a minute; the card disappears with the next account sync after it expires.
+ */
+@Composable
+private fun PromoCard(
+    promo: PromoState,
+    claiming: Boolean,
+    onClaim: (Long) -> Unit,
+    onRenew: () -> Unit,
+) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(promo.expiresAtMillis) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000)
+        }
+    }
+    if (promo.expiresAtMillis <= now) return
+    val left = timeLeft(promo.expiresAtMillis, now)
+    val leftText = when {
+        promo.expiresAtMillis == Long.MAX_VALUE -> null
+        left.days > 0 -> stringResource(R.string.promo_left_days_hours, left.days, left.hours)
+        left.hours > 0 -> stringResource(R.string.promo_left_hours_minutes, left.hours, left.minutes)
+        else -> stringResource(R.string.promo_left_minutes, maxOf(left.minutes, 1))
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF2E2410), Vps007Colors.Surface)))
+            .border(1.dp, Vps007Colors.Gold.copy(alpha = 0.8f), shape)
+            .padding(16.dp),
+    ) {
+        val title = when (promo) {
+            is PromoState.Available -> stringResource(R.string.promo_offer_title, promo.percent)
+            is PromoState.Active -> stringResource(R.string.promo_active_title, promo.percent)
+        }
+        Text(
+            text = title,
+            style = TextStyle(
+                brush = Brush.linearGradient(listOf(GoldLight, Vps007Colors.Gold, GoldDeep)),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+        Spacer(Modifier.height(4.dp))
+        val body = when (promo) {
+            is PromoState.Available -> stringResource(R.string.promo_offer_text)
+            is PromoState.Active -> stringResource(R.string.promo_active_text)
+        }
+        Text(body, color = Vps007Colors.Text2, fontSize = 13.sp, lineHeight = 18.sp)
+        leftText?.let {
+            Spacer(Modifier.height(2.dp))
+            Text(it, color = GoldLight, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.height(12.dp))
+        val label = when (promo) {
+            is PromoState.Available -> stringResource(R.string.promo_offer_button)
+            is PromoState.Active -> stringResource(R.string.promo_active_button)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.horizontalGradient(listOf(GoldDeep, Vps007Colors.Gold, GoldLight)))
+                .clickable(enabled = !claiming, role = Role.Button) {
+                    when (promo) {
+                        is PromoState.Available -> onClaim(promo.offerId)
+                        is PromoState.Active -> onRenew()
+                    }
+                }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (claiming) stringResource(R.string.promo_claiming) else label,
+                color = Color(0xFF2B2105),
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+            )
+        }
+    }
+}
 
 @Composable
 private fun DeviceLimitBanner(total: Int, limit: Int, onClick: () -> Unit) {

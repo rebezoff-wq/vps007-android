@@ -48,6 +48,9 @@ data class PurchaseUiState(
     val openPaymentUrl: String? = null,
     /** One-off: the subscription was bought and loaded; the activity closes. */
     val completed: Boolean = false,
+    /** Personal discount: offered (claim button) or activated (prices already reduced). */
+    val promo: PromoState? = null,
+    val promoClaiming: Boolean = false,
 ) {
     val selected: PurchaseItem? get() = items.firstOrNull { it.key == selectedKey }
 }
@@ -62,6 +65,7 @@ sealed interface PurchaseAction {
     data class PaymentPageClosed(val result: PaymentPageResult) : PurchaseAction
     data object CheckPayment : PurchaseAction
     data object DismissError : PurchaseAction
+    data class ClaimPromo(val offerId: Long) : PurchaseAction
 }
 
 /**
@@ -99,6 +103,7 @@ class PurchaseViewModel : ViewModel() {
             is PurchaseAction.PaymentPageClosed -> onPaymentPageClosed(action.result)
             PurchaseAction.CheckPayment -> waitForPayment(quick = true)
             PurchaseAction.DismissError -> _uiState.update { it.copy(errorRes = null) }
+            is PurchaseAction.ClaimPromo -> claimPromo(action.offerId)
         }
     }
 
@@ -107,14 +112,17 @@ class PurchaseViewModel : ViewModel() {
             _uiState.update { it.copy(loading = true, errorRes = null) }
             val optionsCall = async { CabinetManager.getPurchaseOptions() }
             val methodsCall = async { CabinetManager.getPaymentMethods() }
+            val promoCall = async { loadPromoState() }
             val options = optionsCall.await()
             val methods = methodsCall.await()
+            val promo = promoCall.await()
             when (options) {
                 is CabinetResult.Success -> _uiState.update { state ->
-                    val items = purchaseItems(options.value)
+                    val items = withPromoDiscount(purchaseItems(options.value), promo)
                     state.copy(
                         loading = false,
                         items = items,
+                        promo = promo,
                         balanceKopeks = options.value.balanceKopeks,
                         choices = (methods as? CabinetResult.Success)?.value?.let { paymentChoices(it) } ?: state.choices,
                         // Keep the selection if it still exists after a reload.
@@ -129,6 +137,35 @@ class PurchaseViewModel : ViewModel() {
                 is CabinetResult.Failure -> fail(options.error)
                 CabinetResult.Pending -> fail(CabinetError.SERVER)
             }
+        }
+    }
+
+    /** Offered or activated personal discount; null when there is none or it failed to load. */
+    private suspend fun loadPromoState(): PromoState? {
+        val offers = CabinetManager.getPromoOffers()
+        val active = CabinetManager.getActiveDiscount()
+        if (offers is CabinetResult.Failure || active is CabinetResult.Failure) {
+            LogUtil.w(AppConfig.TAG, "Purchase: promo state not loaded (offers=$offers, active=$active)")
+        }
+        return promoState(
+            offers = (offers as? CabinetResult.Success)?.value.orEmpty(),
+            active = (active as? CabinetResult.Success)?.value,
+            nowMillis = System.currentTimeMillis(),
+        )
+    }
+
+    /** «Получить скидку» on the renewal screen; prices reload with the discount applied. */
+    private fun claimPromo(offerId: Long) {
+        if (_uiState.value.promoClaiming) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(promoClaiming = true, errorRes = null) }
+            val r = CabinetManager.claimPromoOffer(offerId)
+            if (r is CabinetResult.Failure) {
+                LogUtil.w(AppConfig.TAG, "Purchase: claim of offer $offerId failed: ${r.error}")
+                _uiState.update { it.copy(errorRes = purchaseErrorText(r.error)) }
+            }
+            _uiState.update { it.copy(promoClaiming = false) }
+            load()
         }
     }
 

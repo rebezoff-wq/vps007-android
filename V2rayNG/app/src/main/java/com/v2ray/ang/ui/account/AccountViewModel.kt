@@ -276,6 +276,7 @@ class AccountViewModel : ViewModel() {
             CabinetError.REGISTRATION_CLOSED -> R.string.account_error_registration_closed
             CabinetError.PURCHASE_FAILED -> R.string.purchase_error_purchase
             CabinetError.PAYMENT_FAILED -> R.string.purchase_error_topup
+            CabinetError.PROMO_UNAVAILABLE -> R.string.promo_error_unavailable
         }
     }
 }

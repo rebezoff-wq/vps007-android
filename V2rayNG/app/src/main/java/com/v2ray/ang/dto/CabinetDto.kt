@@ -113,6 +113,9 @@ enum class CabinetError {
 
     /** Top-up: the payment method is unavailable or the amount is out of its limits. */
     PAYMENT_FAILED,
+
+    /** Personal offer: already claimed, expired or not found. */
+    PROMO_UNAVAILABLE,
 }
 
 /** Result of loading the account subscription into the server list. */
@@ -244,4 +247,22 @@ data class CabinetTopUp(
 data class CabinetRegistration(
     @SerializedName("email") val email: String = "",
     @SerializedName("requires_verification") val requiresVerification: Boolean = true,
+)
+
+/** `GET /promo/offers`: personal offers the bot created (expiry waves, admin sends). */
+data class CabinetPromoOffer(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("notification_type") val notificationType: String? = null,
+    @SerializedName("discount_percent") val discountPercent: Int? = null,
+    @SerializedName("effect_type") val effectType: String? = null,
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    @SerializedName("is_active") val isActive: Boolean = false,
+    @SerializedName("is_claimed") val isClaimed: Boolean = false,
+)
+
+/** `GET /promo/active-discount`: the claimed discount the server applies to the next purchase. */
+data class CabinetActiveDiscount(
+    @SerializedName("discount_percent") val discountPercent: Int = 0,
+    @SerializedName("expires_at") val expiresAt: String? = null,
+    @SerializedName("is_active") val isActive: Boolean = false,
 )

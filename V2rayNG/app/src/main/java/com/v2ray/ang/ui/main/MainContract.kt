@@ -32,6 +32,10 @@ data class MainUiState(
     /** Account devices (Remnawave HWID) vs. the plan limit; limit 0 = unknown / unlimited. */
     val deviceTotal: Int = 0,
     val deviceLimit: Int = 0,
+    /** Personal renewal discount from the bot (offered or activated); null when there is none. */
+    val promo: com.v2ray.ang.ui.purchase.PromoState? = null,
+    /** True while «Получить скидку» is being sent. */
+    val promoClaiming: Boolean = false,
 )
 
 /**
@@ -53,6 +57,9 @@ sealed interface MainAction {
 
     /** Reload the VPS 007 account subscription from the cabinet (no-op when logged out). */
     data object SyncAccount : MainAction
+
+    /** Activate the bot's personal discount offer («Получить скидку»). */
+    data class ClaimPromo(val offerId: Long) : MainAction
     data class UpdateGroupSubscription(val groupId: String) : MainAction
     data object ExportAll : MainAction
 

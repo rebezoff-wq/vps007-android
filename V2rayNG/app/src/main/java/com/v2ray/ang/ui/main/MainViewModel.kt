@@ -20,6 +20,8 @@ import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.moveItem
 import com.v2ray.ang.dto.CabinetResult
 import com.v2ray.ang.handler.CabinetManager
+import com.v2ray.ang.ui.account.AccountViewModel
+import com.v2ray.ang.ui.purchase.promoState
 import com.v2ray.ang.handler.SubscriptionInfoParser
 import com.v2ray.ang.ui.base.BaseViewModel
 import com.v2ray.ang.util.LogUtil
@@ -292,6 +294,7 @@ class MainViewModel(
             MainAction.SortByTestResults -> sortByTestResultsAsync()
             MainAction.UpdateSubscriptions -> importConfigViaSub(uiState.value.selectedGroupId)
             MainAction.SyncAccount -> syncAccount()
+            is MainAction.ClaimPromo -> claimPromo(action.offerId)
             is MainAction.UpdateGroupSubscription -> importConfigViaSub(action.groupId)
             MainAction.ExportAll -> exportAllAsync()
             is MainAction.SelectGroup -> subscriptionIdChanged(action.groupId)
@@ -553,7 +556,11 @@ class MainViewModel(
      * Failures are silent here; the Account screen shows them when the user opens it.
      */
     private fun syncAccount() {
-        if (!CabinetManager.isLoggedIn()) return
+        if (!CabinetManager.isLoggedIn()) {
+            // Signed out: the previous account's discount must not stay on the home screen.
+            _uiState.update { it.copy(promo = null) }
+            return
+        }
         viewModelScope.launch(ioDispatcher) {
             val result = CabinetManager.syncSubscription()
             if (result is CabinetResult.Success) {
@@ -569,6 +576,40 @@ class MainViewModel(
                     )
                 }
             }
+            loadPromo()
+        }
+    }
+
+    /** Offered or activated personal discount; a failed request keeps the previous state. */
+    private suspend fun loadPromo() {
+        val offers = CabinetManager.getPromoOffers()
+        val active = CabinetManager.getActiveDiscount()
+        if (offers is CabinetResult.Failure && active is CabinetResult.Failure) {
+            LogUtil.w(AppConfig.TAG, "Promo: offers ${offers.error}, active discount ${active.error}")
+            return
+        }
+        val state = promoState(
+            offers = (offers as? CabinetResult.Success)?.value.orEmpty(),
+            active = (active as? CabinetResult.Success)?.value,
+            nowMillis = System.currentTimeMillis(),
+        )
+        _uiState.update { it.copy(promo = state) }
+    }
+
+    private fun claimPromo(offerId: Long) {
+        if (_uiState.value.promoClaiming || !CabinetManager.isLoggedIn()) return
+        _uiState.update { it.copy(promoClaiming = true) }
+        viewModelScope.launch(ioDispatcher) {
+            when (val r = CabinetManager.claimPromoOffer(offerId)) {
+                is CabinetResult.Success -> toastSuccess(R.string.promo_claimed)
+                is CabinetResult.Failure -> {
+                    LogUtil.w(AppConfig.TAG, "Promo: claim of offer $offerId failed: ${r.error}")
+                    toastError(AccountViewModel.errorText(r.error))
+                }
+                CabinetResult.Pending -> Unit
+            }
+            loadPromo()
+            _uiState.update { it.copy(promoClaiming = false) }
         }
     }
 

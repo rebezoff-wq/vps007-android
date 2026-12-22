@@ -6,6 +6,7 @@ import android.util.Base64
 import com.v2ray.ang.AngApplication
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.dto.CabinetActiveDiscount
 import com.v2ray.ang.dto.CabinetBalance
 import com.v2ray.ang.dto.CabinetDeepLinkToken
 import com.v2ray.ang.dto.CabinetError
@@ -13,6 +14,7 @@ import com.v2ray.ang.dto.CabinetResult
 import com.v2ray.ang.dto.CabinetSubscriptionStatus
 import com.v2ray.ang.dto.CabinetDevices
 import com.v2ray.ang.dto.CabinetPaymentMethod
+import com.v2ray.ang.dto.CabinetPromoOffer
 import com.v2ray.ang.dto.CabinetPurchaseOptions
 import com.v2ray.ang.dto.CabinetRegistration
 import com.v2ray.ang.dto.CabinetTopUp
@@ -215,6 +217,40 @@ object CabinetManager {
             r.code in 200..299 -> CabinetResult.Success(Unit)
             r.code == 402 -> CabinetResult.Failure(CabinetError.INSUFFICIENT_BALANCE)
             r.code == 400 || r.code == 403 || r.code == 404 -> CabinetResult.Failure(CabinetError.PURCHASE_FAILED)
+            else -> CabinetResult.Failure(mapSessionError(r.code, r.body))
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Personal offers (bot expiry waves, admin sends)
+    // ---------------------------------------------------------------------
+
+    /** Offers that have not expired yet, claimed or not. */
+    suspend fun getPromoOffers(): CabinetResult<List<CabinetPromoOffer>> = withContext(Dispatchers.IO) {
+        val r = authorized("/promo/offers", null) ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        if (r.code != 200) return@withContext CabinetResult.Failure(mapSessionError(r.code, r.body))
+        val list = r.body?.let { JsonUtil.fromJsonSafe(it, Array<CabinetPromoOffer>::class.java) }
+            ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+        CabinetResult.Success(list.toList())
+    }
+
+    /** The claimed discount the server subtracts from the next purchase. */
+    suspend fun getActiveDiscount(): CabinetResult<CabinetActiveDiscount> = withContext(Dispatchers.IO) {
+        val r = authorized("/promo/active-discount", null)
+            ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        if (r.code != 200) return@withContext CabinetResult.Failure(mapSessionError(r.code, r.body))
+        val discount = r.body?.let { JsonUtil.fromJsonSafe(it, CabinetActiveDiscount::class.java) }
+            ?: return@withContext CabinetResult.Failure(CabinetError.SERVER)
+        CabinetResult.Success(discount)
+    }
+
+    /** Activates an offer («Получить скидку»); 400 means it was already claimed or has expired. */
+    suspend fun claimPromoOffer(offerId: Long): CabinetResult<Unit> = withContext(Dispatchers.IO) {
+        val r = authorized("/promo/claim", JsonUtil.toJson(mapOf("offer_id" to offerId)))
+            ?: return@withContext CabinetResult.Failure(CabinetError.NETWORK)
+        when {
+            r.code in 200..299 -> CabinetResult.Success(Unit)
+            r.code == 400 || r.code == 404 -> CabinetResult.Failure(CabinetError.PROMO_UNAVAILABLE)
             else -> CabinetResult.Failure(mapSessionError(r.code, r.body))
         }
     }
